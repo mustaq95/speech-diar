@@ -2,9 +2,9 @@ name: iPad app
 
 on:
   push:
-    paths: ["apps/ipad/**", "scripts/ipad_fixtures.py", "packages/shared_contracts/schemas.py", ".github/workflows/ipad.yml"]
+    paths: ["apps/ipad/**", "scripts/ipad_fixtures.py", "scripts/ipad_ui_seed.py", "apps/backend_api/**", "packages/shared_contracts/schemas.py", ".github/workflows/ipad.yml"]
   pull_request:
-    paths: ["apps/ipad/**", "scripts/ipad_fixtures.py", "packages/shared_contracts/schemas.py", ".github/workflows/ipad.yml"]
+    paths: ["apps/ipad/**", "scripts/ipad_fixtures.py", "scripts/ipad_ui_seed.py", "apps/backend_api/**", "packages/shared_contracts/schemas.py", ".github/workflows/ipad.yml"]
   workflow_dispatch:
 
 jobs:
@@ -35,3 +35,65 @@ jobs:
           xcodebuild -project Speechdyn.xcodeproj -scheme Speechdyn \
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO build
+
+  ui-tests:
+    # The real app in an iPad simulator, against the real API on this runner.
+    # Screenshots of every step are uploaded as the `ipad-screenshots` artifact.
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      UI_TEST_EMAIL: ui@example.com
+      # Throwaway account in a database that exists only for this job.
+      UI_TEST_PASSWORD: ui-test-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Postgres
+        run: |
+          brew install postgresql@16
+          brew services start postgresql@16
+          for i in $(seq 1 30); do /opt/homebrew/opt/postgresql@16/bin/pg_isready -h localhost && break; sleep 1; done
+          /opt/homebrew/opt/postgresql@16/bin/createdb -h localhost diarization
+          echo "DATABASE_URL=postgresql+psycopg://$(whoami)@localhost:5432/diarization" >> "$GITHUB_ENV"
+      - name: Seed and start the API
+        run: |
+          uv sync
+          uv run python scripts/ipad_ui_seed.py
+          nohup uv run uvicorn apps.backend_api.main:app --host 127.0.0.1 --port 8010 > api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8010/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8010/health
+      - name: Generate the Xcode project
+        working-directory: apps/ipad
+        run: brew install xcodegen && xcodegen generate
+      - name: Run UI tests on an iPad simulator
+        working-directory: apps/ipad
+        env:
+          # xcodebuild forwards TEST_RUNNER_<NAME> to the test process as <NAME>.
+          TEST_RUNNER_UI_TEST_EMAIL: ${{ env.UI_TEST_EMAIL }}
+          TEST_RUNNER_UI_TEST_PASSWORD: ${{ env.UI_TEST_PASSWORD }}
+          TEST_RUNNER_UI_TEST_SERVER: http://localhost:8010
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          print(next(d['udid'] for runtime, ds in sorted(devices.items(), reverse=True) if 'iOS' in runtime for d in ds if d['name'].startswith('iPad')))")
+          echo "Simulator: $UDID"
+          # Ad-hoc signed ("-"), not unsigned: the Keychain refuses an unsigned app.
+          xcodebuild test -project Speechdyn.xcodeproj -scheme Speechdyn \
+            -destination "id=$UDID" -resultBundlePath build/ui.xcresult CODE_SIGN_IDENTITY=-
+      - name: Export screenshots
+        if: always()
+        working-directory: apps/ipad
+        run: xcrun xcresulttool export attachments --path build/ui.xcresult --output-path build/screenshots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-screenshots
+          path: |
+            apps/ipad/build/screenshots
+            api.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ipad-xcresult
+          path: apps/ipad/build/ui.xcresult

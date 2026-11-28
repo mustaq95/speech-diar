@@ -32,3 +32,4 @@ apps/ipad/*.xcodeproj
 apps/ipad/Speechdyn/Info.plist
 apps/ipad/SpeechdynKit/.build
 apps/ipad/SpeechdynKit/.swiftpm
+apps/ipad/build

@@ -40,3 +40,23 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Automatic
+  SpeechdynUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SpeechdynUITests]
+    dependencies:
+      - target: Speechdyn
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.speechdyn.ipad.uitests
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  Speechdyn:
+    build:
+      targets:
+        Speechdyn: all
+        SpeechdynUITests: [test]
+    test:
+      targets: [SpeechdynUITests]
