@@ -495,6 +495,8 @@ export interface ModelMetadata {
   description: string;
   /** False for engines that are pluggable stubs (report failed, never fake segments). */
   available: boolean;
+  /** False when this host lacks the engine's credentials, endpoint or package. */
+  configured: boolean;
 }
 
 /** The signed-in account, as `GET /auth/me` and `POST /auth/login` return it. */

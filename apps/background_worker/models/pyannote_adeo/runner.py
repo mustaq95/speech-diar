@@ -46,6 +46,10 @@ def _wav_duration_sec(path: str) -> float | None:
 class PyannoteAdeoRunner(ModelRunner[PyannoteAdeoRawOutput]):
     model_id = "pyannote-adeo"
 
+    def configured(self) -> bool:
+        settings = get_settings()
+        return bool(settings.diarize_url and settings.litellm_api_key)
+
     def run(self, audio_path: str, params: dict[str, Any] | None = None) -> PyannoteAdeoRawOutput:
         settings = get_settings()
         if not settings.diarize_url or not settings.litellm_api_key:

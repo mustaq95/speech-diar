@@ -107,7 +107,10 @@ export default function App() {
   const [modelStatus, setModelStatus] = useState<ModelContainerStatus[]>([]);
   const catalogModels = useMemo(() => catalog.map(modelRunFromMetadata), [catalog]);
   const availableMap: AvailableMap = useMemo(
-    () => Object.fromEntries(catalog.map((meta) => [meta.id, meta.available])),
+    // Runnable HERE: implemented and configured on this host. An unconfigured
+    // engine is listed but cannot be switched on, so no upload queues a job
+    // that is certain to fail.
+    () => Object.fromEntries(catalog.map((meta) => [meta.id, meta.available && meta.configured])),
     [catalog],
   );
 

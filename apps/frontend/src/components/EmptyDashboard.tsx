@@ -112,7 +112,7 @@ export function EmptyDashboard({ models, available, active, projects, onFile, on
                 <div key={model.id} className="summary-model">
                   <span className={`status-dot ${on ? "is-on" : ""}`} />
                   <span>{model.name}</span>
-                  <b>{!isAvailable ? "N/A" : on ? "READY" : "OFF"}</b>
+                  <b>{!isAvailable ? "NOT CONFIGURED" : on ? "READY" : "OFF"}</b>
                 </div>
               );
             })}

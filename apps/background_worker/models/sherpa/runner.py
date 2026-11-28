@@ -33,6 +33,7 @@ from typing import Any
 from packages.config.settings import get_settings
 
 from ..base_model import ModelRunner
+from ..base_model import installed as _installed
 
 # Sherpa native shape: [{"start", "end", "speaker": int}]
 SherpaRawOutput = list[dict[str, Any]]
@@ -143,6 +144,9 @@ def _load_audio(audio_path: str, target_sample_rate: int):
 
 class SherpaRunner(ModelRunner[SherpaRawOutput]):
     model_id = "sherpa"
+
+    def configured(self) -> bool:
+        return _installed("sherpa_onnx")
 
     def run(self, audio_path: str, params: dict[str, Any] | None = None) -> SherpaRawOutput:
         diarizer = _load_diarizer()

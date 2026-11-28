@@ -21,6 +21,7 @@ from typing import Any
 from packages.config.settings import get_settings
 
 from ..base_model import ModelRunner
+from ..base_model import installed as _installed
 
 # PyAnnote native shape (serialized): [{"start", "end", "label": "SPEAKER_00"}]
 PyAnnoteRawOutput = list[dict[str, Any]]
@@ -81,6 +82,9 @@ def _load_waveform(audio_path: str):
 
 class PyAnnoteRunner(ModelRunner[PyAnnoteRawOutput]):
     model_id = "pyannote"
+
+    def configured(self) -> bool:
+        return bool(get_settings().huggingface_token) and _installed("pyannote.audio")
 
     def run(self, audio_path: str, params: dict[str, Any] | None = None) -> PyAnnoteRawOutput:
         pipeline = _load_pipeline()

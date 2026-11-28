@@ -120,11 +120,11 @@ export function modelRunFromMetadata(meta: ModelMetadata): ModelRun {
 }
 
 /** Reconciles a saved Settings choice with the current catalog: an
- * unavailable model (unimplemented, or excluded via server-side
- * `ENABLED_MODELS`) is always forced off regardless of what was saved, and a
+ * unavailable model (unimplemented, not configured on this host, or excluded
+ * via server-side `ENABLED_MODELS`) is always forced off regardless of what was saved, and a
  * model with no saved entry (new to the catalog) defaults to `available`. */
 export function mergeActiveWithCatalog(saved: ActiveMap, catalog: ModelMetadata[]): ActiveMap {
   return Object.fromEntries(
-    catalog.map((meta) => [meta.id, meta.available && (saved[meta.id] ?? meta.available)]),
+    catalog.map((meta) => [meta.id, meta.available && meta.configured && (saved[meta.id] ?? true)]),
   );
 }

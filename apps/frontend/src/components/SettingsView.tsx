@@ -114,7 +114,7 @@ export function SettingsView({
         </Row>
       </Section>
 
-      <Section title="Models" sub="Which models run on each upload. Unavailable engines are listed but can't be enabled yet.">
+      <Section title="Models" sub="Which models run on each upload. Engines not configured on this host are listed but can't be enabled.">
         {models.map((model) => {
           const isAvailable = available[model.id] ?? false;
           const on = active[model.id] && isAvailable;
@@ -128,7 +128,7 @@ export function SettingsView({
                 <WaveGlyph colors={SPEAKER_COLORS} />
                 <span>
                   <strong>{model.name}</strong>
-                  <small>{model.description}{!isAvailable && " · Not implemented yet"}</small>
+                  <small>{model.description}{!isAvailable && " · Not configured on this host (missing credentials, endpoint or package)"}</small>
                 </span>
                 <Toggle on={on} onClick={() => onToggleModel(model.id)} label={`${model.name} enabled`} disabled={!isAvailable} />
               </div>

@@ -21,6 +21,7 @@ from typing import Any
 from packages.config.settings import get_settings
 
 from ..base_model import ModelRunner
+from ..base_model import installed as _installed
 
 # Native shape produced by this runner:
 # {"audio_duration_sec": float | None,
@@ -37,6 +38,10 @@ def _wav_duration_sec(audio_path: str) -> float | None:
 
 class AzureSpeechRunner(ModelRunner[AzureSpeechRawOutput]):
     model_id = "azure"
+
+    def configured(self) -> bool:
+        settings = get_settings()
+        return bool(settings.azure_speech_key and settings.azure_speech_region) and _installed("azure.cognitiveservices.speech")
 
     def run(self, audio_path: str, params: dict[str, Any] | None = None) -> AzureSpeechRawOutput:
         try:

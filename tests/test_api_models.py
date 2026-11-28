@@ -23,6 +23,41 @@ def test_get_models_lists_every_registered_engine_with_availability(client: Test
         assert body[model_id]["short"] == model.adapter.short
 
 
+def _settings(**values):
+    from types import SimpleNamespace
+
+    base = dict(azure_speech_key=None, azure_speech_region=None, azure_speech_endpoint=None,
+                azure_storage_account_name=None, azure_storage_account_key=None,
+                huggingface_token=None, diarize_url=None, litellm_api_key=None)
+    return SimpleNamespace(**{**base, **values})
+
+
+def test_models_without_credentials_report_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The upload screen used to say READY for Azure with an empty key: an upload
+    would queue a job certain to fail. `configured` is what the UI gates on."""
+    from apps.background_worker.models.azure_speech import runner as azure_runner
+    from apps.background_worker.models.pyannote_adeo import runner as adeo_runner
+
+    monkeypatch.setattr(azure_runner, "get_settings", lambda: _settings())
+    monkeypatch.setattr(adeo_runner, "get_settings", lambda: _settings())
+    body = {entry["id"]: entry for entry in client.get("/models").json()}
+    assert body["azure"]["configured"] is False
+    assert body["pyannote-adeo"]["configured"] is False
+    assert body["azure"]["available"] is True  # implemented, just not set up here
+
+
+def test_models_with_credentials_report_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from apps.background_worker.models.azure_speech import runner as azure_runner
+    from apps.background_worker.models.pyannote_adeo import runner as adeo_runner
+
+    monkeypatch.setattr(azure_runner, "get_settings", lambda: _settings(azure_speech_key="k", azure_speech_region="uaenorth"))
+    monkeypatch.setattr(azure_runner, "_installed", lambda module: True)
+    monkeypatch.setattr(adeo_runner, "get_settings", lambda: _settings(diarize_url="https://gw/diarize", litellm_api_key="k"))
+    body = {entry["id"]: entry for entry in client.get("/models").json()}
+    assert body["azure"]["configured"] is True
+    assert body["pyannote-adeo"]["configured"] is True
+
+
 def test_every_registered_engine_is_available(client: TestClient) -> None:
     """No stubs left in the registry. whisperx was the last engine carrying
     `available = False`, and vibevoice replaced it with a real runner. The

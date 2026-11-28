@@ -16,12 +16,23 @@ reads inside it, so the adapter here is still the only thing that understands
 any engine's shape.
 """
 
+import importlib.util
 from abc import ABC, abstractmethod
 from typing import Any, Generic, TypeVar
 
 from packages.shared_contracts.schemas import DiarizationModelRun, normalize_model_run
 
 TRaw = TypeVar("TRaw")
+
+
+def installed(module: str) -> bool:
+    """Whether an optional engine package is importable here, without importing it
+    (several pull in torch). Checked in the API process, which shares the
+    worker's environment on a single host."""
+    try:
+        return importlib.util.find_spec(module) is not None
+    except ModuleNotFoundError:  # a missing parent package, e.g. "pyannote" for "pyannote.audio"
+        return False
 
 
 class ModelRunner(ABC, Generic[TRaw]):
@@ -34,6 +45,13 @@ class ModelRunner(ABC, Generic[TRaw]):
     #: `GET /models` uses this so the UI can list-but-disable unimplemented
     #: engines instead of hiding them or faking output.
     available: bool = True
+
+    def configured(self) -> bool:
+        """Whether THIS host has what the engine needs (credentials, endpoint,
+        installed package). Static: it never calls the engine. Runners with a
+        requirement override it; a containerized model's live readiness is a
+        separate signal (`GET /models/status`)."""
+        return True
 
     @abstractmethod
     def run(self, audio_path: str, params: dict[str, Any] | None = None) -> TRaw:
@@ -77,6 +95,9 @@ class DiarizationModel(Generic[TRaw]):
     @property
     def available(self) -> bool:
         return self.runner.available
+
+    def configured(self) -> bool:
+        return self.runner.configured()
 
     def process(self, audio_path: str, params: dict[str, Any] | None = None) -> DiarizationModelRun:
         raw = self.runner.run(audio_path, params)

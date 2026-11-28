@@ -549,6 +549,7 @@ class ModelMetadata(ContractModel):
     short: str
     description: str
     available: bool = Field(description="False for engines that are pluggable stubs (report failed, never fake segments)")
+    configured: bool = Field(description="False when this host lacks the engine's credentials, endpoint or package")
 
 
 class AuthUser(ContractModel):

@@ -24,6 +24,7 @@ import requests
 from packages.config.settings import get_settings
 
 from ..base_model import ModelRunner
+from packages.storage.azure_blob import storage_configured
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,11 @@ def _endpoint() -> str:
 
 class AzureBatchRunner(ModelRunner[AzureBatchRawOutput]):
     model_id = "azure-batch"
+
+    def configured(self) -> bool:
+        # Also needs the Azure Blob lane: the job reads the audio from a SAS URL there.
+        settings = get_settings()
+        return bool(settings.azure_speech_key and (settings.azure_speech_endpoint or settings.azure_speech_region)) and storage_configured()
 
     def run(self, audio_path: str, params: dict[str, Any] | None = None) -> AzureBatchRawOutput:
         if not audio_path.startswith(("http://", "https://")):

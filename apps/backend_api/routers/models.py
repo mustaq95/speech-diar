@@ -34,6 +34,7 @@ def list_models() -> list[ModelMetadata]:
             short=model.adapter.short,
             description=model.adapter.description,
             available=model.available,
+            configured=model.configured(),
         )
         for model in REGISTRY.values()
     ]
