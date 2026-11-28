@@ -151,3 +151,52 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(written, header + payload + footer)
     }
 }
+
+/// Serves one canned response for every request, so APIClient's status
+/// handling is tested end to end without a server.
+final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var body = Data()
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+final class StatusHandlingTests: XCTestCase {
+    private func client() -> APIClient {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubProtocol.self]
+        return APIClient(baseURL: URL(string: "https://evals.example.com")!, token: "tok", session: URLSession(configuration: config))
+    }
+
+    func testWrongPasswordShowsTheServersMessageNotSessionExpired() async {
+        // Found by the simulator UI test: a 401 from /auth/login was reported
+        // as "your session has ended", which also signed the app out.
+        StubProtocol.status = 401
+        StubProtocol.body = Data(#"{"detail":"Incorrect email or password"}"#.utf8)
+        do {
+            _ = try await client().login(email: "a@example.com", password: "wrong")
+            XCTFail("expected a throw")
+        } catch {
+            XCTAssertEqual(error as? APIError, .server(status: 401, detail: "Incorrect email or password"))
+        }
+    }
+
+    func testA401OnAnyOtherRouteMeansTheSessionEnded() async {
+        StubProtocol.status = 401
+        StubProtocol.body = Data(#"{"detail":"Not signed in"}"#.utf8)
+        do {
+            _ = try await client().me()
+            XCTFail("expected a throw")
+        } catch {
+            XCTAssertEqual(error as? APIError, .unauthorized)
+        }
+    }
+}

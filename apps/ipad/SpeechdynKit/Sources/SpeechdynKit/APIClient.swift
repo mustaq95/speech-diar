@@ -34,7 +34,8 @@ public final class APIClient: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(Body(email: email, password: password))
         // Not retried: a sign-in is cheap to repeat by hand and must not loop on a wrong password.
-        return try await send(request)
+        // A 401 here is a wrong password, not an expired session: show the server's message.
+        return try await send(request, sessionAuth: false)
     }
 
     public func me() async throws -> AuthUser {
@@ -131,7 +132,7 @@ public final class APIClient: Sendable {
         return request
     }
 
-    private func send<T: Decodable>(_ request: URLRequest, allowEmpty: Bool = false) async throws -> T {
+    private func send<T: Decodable>(_ request: URLRequest, allowEmpty: Bool = false, sessionAuth: Bool = true) async throws -> T {
         let data: Data
         let response: URLResponse
         do {
@@ -139,15 +140,15 @@ public final class APIClient: Sendable {
         } catch {
             throw APIError.from(error)
         }
-        try check(response, body: data)
+        try check(response, body: data, sessionAuth: sessionAuth)
         if allowEmpty, data.isEmpty, let empty = EmptyResponse() as? T { return empty }
         return try decode(T.self, from: data)
     }
 
-    private func check(_ response: URLResponse, body: Data?) throws {
+    private func check(_ response: URLResponse, body: Data?, sessionAuth: Bool = true) throws {
         guard let http = response as? HTTPURLResponse else { throw APIError.interrupted }
         guard !(200..<300).contains(http.statusCode) else { return }
-        if http.statusCode == 401 { throw APIError.unauthorized }
+        if http.statusCode == 401 && sessionAuth { throw APIError.unauthorized }
         throw APIError.server(status: http.statusCode, detail: Self.detail(from: body))
     }
 
