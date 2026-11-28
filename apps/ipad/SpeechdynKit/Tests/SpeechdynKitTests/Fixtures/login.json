@@ -1,0 +1,7 @@
+{
+  "token": "tok_abc",
+  "user": {
+    "id": 1,
+    "email": "dev@example.com"
+  }
+}

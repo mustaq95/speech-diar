@@ -1,0 +1,34 @@
+[
+  {
+    "audioFileId": 7,
+    "surface": "transcript",
+    "filename": "recording_1",
+    "durationSec": 0.0,
+    "createdAt": "2026-11-28T08:00:00.123456+00:00",
+    "hasAudio": false,
+    "modelCount": 0,
+    "speakerCount": 0,
+    "doneCount": 0,
+    "failedCount": 0,
+    "engineCount": 0,
+    "scored": false,
+    "bestWer": null,
+    "ttsCount": 0
+  },
+  {
+    "audioFileId": 3,
+    "surface": "diarization",
+    "filename": "call.wav",
+    "durationSec": 61.5,
+    "createdAt": "2026-11-27T10:00:00+00:00",
+    "hasAudio": true,
+    "modelCount": 2,
+    "speakerCount": 3,
+    "doneCount": 1,
+    "failedCount": 1,
+    "engineCount": 0,
+    "scored": false,
+    "bestWer": null,
+    "ttsCount": 0
+  }
+]

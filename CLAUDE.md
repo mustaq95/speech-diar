@@ -196,6 +196,16 @@ That switch is also what makes the script survive the STT/TTS toggle: both sub-m
 4. If it should be selectable by the Live Speech mode toggle, `MODE_TO_ASR_ID`. The transcript surface selects by `asr_id`, not by mode.
 5. Live runs must set `raw_output`. See "Things that bite".
 
+### The iPad app
+
+Native SwiftUI, iPadOS 17+, in `apps/ipad/`. `SpeechdynKit/` is the non-UI core (wire contract mirror, `APIClient`, retry rules) as a Swift package with its own tests; `Speechdyn/` is the app on top. The `.xcodeproj` is generated: `cd apps/ipad && xcodegen generate`. `.github/workflows/ipad.yml` runs `swift test` and an iPad-simulator build on macOS, and checks the fixtures are current.
+
+- **The Swift contract is a fourth copy, and it is checked differently.** `scripts/ipad_fixtures.py` serializes sample values through the Pydantic models in `schemas.py`; the Swift tests decode those files. Change the contract, rerun the script, commit the JSON: CI fails on a stale fixture.
+- **It signs in with the bearer token**, stored in the Keychain (`WhenUnlockedThisDeviceOnly`), never UserDefaults. Any 401 signs out and returns to the sign-in screen (`AppModel.message(for:)`).
+- **Retries follow one rule: reads retry any transport failure; an upload retries only when the request provably never left** (`APIError.offline`). A dropped connection mid-upload may already have stored the recording, so retrying it could store it twice; the app says so instead.
+- **Audio is downloaded, then played.** The audio route needs the `Authorization` header and AVPlayer has no documented way to send one.
+- **v1 scope:** sign in, server address, both surfaces' recording lists, the diarization timeline (every segment, never merged) with playback, transcript scores labelled by transport, and upload. Live recording, TTS, voice cloning and reports are web-only for now.
+
 ### Deploying a GPU model
 GPU inference runs outside the API/worker, in `deploy/<model>/`.
 The app talks to it over a network endpoint (gRPC, HTTP, etc.), not by loading weights in-process.

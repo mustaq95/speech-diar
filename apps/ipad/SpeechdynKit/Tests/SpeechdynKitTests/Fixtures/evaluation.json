@@ -1,0 +1,46 @@
+{
+  "audioFileId": 3,
+  "durationSec": 61.5,
+  "uploadMs": 420,
+  "models": [
+    {
+      "id": "diarizen",
+      "name": "DiariZen",
+      "short": "DiariZen",
+      "description": "d",
+      "segs": [
+        {
+          "spk": 0,
+          "s": 0.0,
+          "e": 1.25
+        },
+        {
+          "spk": 1,
+          "s": 1.3,
+          "e": 2.0
+        }
+      ],
+      "numSpk": 2,
+      "status": "done",
+      "error": null,
+      "loadingStartedAt": null,
+      "startedAt": null,
+      "finishedAt": null,
+      "processingMs": 5300
+    },
+    {
+      "id": "azure",
+      "name": "Azure",
+      "short": "Azure",
+      "description": "d",
+      "segs": [],
+      "numSpk": 0,
+      "status": "running",
+      "error": null,
+      "loadingStartedAt": null,
+      "startedAt": null,
+      "finishedAt": null,
+      "processingMs": null
+    }
+  ]
+}

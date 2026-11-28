@@ -1,0 +1,37 @@
+name: iPad app
+
+on:
+  push:
+    paths: ["apps/ipad/**", "scripts/ipad_fixtures.py", "packages/shared_contracts/schemas.py", ".github/workflows/ipad.yml"]
+  pull_request:
+    paths: ["apps/ipad/**", "scripts/ipad_fixtures.py", "packages/shared_contracts/schemas.py", ".github/workflows/ipad.yml"]
+  workflow_dispatch:
+
+jobs:
+  fixtures:
+    # The Swift decoding tests read JSON generated from the Pydantic contract.
+    # Fails if someone changed the contract without regenerating them.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: uv run python scripts/ipad_fixtures.py
+      - run: git diff --exit-code apps/ipad/SpeechdynKit/Tests/SpeechdynKitTests/Fixtures
+
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests (API client, contract, retry rules)
+        working-directory: apps/ipad/SpeechdynKit
+        run: swift test
+      - name: Generate the Xcode project
+        working-directory: apps/ipad
+        run: brew install xcodegen && xcodegen generate
+      - name: Build for the iPad simulator
+        working-directory: apps/ipad
+        run: |
+          xcodebuild -project Speechdyn.xcodeproj -scheme Speechdyn \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build

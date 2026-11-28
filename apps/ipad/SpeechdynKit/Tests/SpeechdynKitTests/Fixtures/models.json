@@ -1,0 +1,18 @@
+[
+  {
+    "id": "azure",
+    "name": "Azure Speech Diarization",
+    "short": "Azure",
+    "description": "d",
+    "available": true,
+    "configured": false
+  },
+  {
+    "id": "diarizen",
+    "name": "DiariZen",
+    "short": "DiariZen",
+    "description": "d",
+    "available": true,
+    "configured": true
+  }
+]
