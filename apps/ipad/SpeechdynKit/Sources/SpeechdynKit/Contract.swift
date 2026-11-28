@@ -18,6 +18,12 @@ public enum RunStatus: String, Codable, Sendable {
 public struct AuthUser: Codable, Equatable, Sendable {
     public let id: Int
     public let email: String
+
+    // Memberwise inits are internal; the app rebuilds this from stored values.
+    public init(id: Int, email: String) {
+        self.id = id
+        self.email = email
+    }
 }
 
 public struct LoginResponse: Codable, Sendable {
