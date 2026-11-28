@@ -93,6 +93,13 @@ class Settings(BaseSettings):
     api_port: int = 8010
     cors_allow_origins: str = "http://localhost:5173"
 
+    # --- Auth ---
+    # How long one sign-in lasts before the device must sign in again.
+    auth_session_ttl_hours: int = 720
+    # Send the session cookie over HTTPS only. Leave false for http://localhost
+    # development, or the browser silently drops the cookie and every request 401s.
+    auth_cookie_secure: bool = False
+
     # --- Frontend (served via GET /config; no rebuild needed for this value) ---
     frontend_poll_interval_ms: int = 1500
 

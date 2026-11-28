@@ -551,6 +551,21 @@ class ModelMetadata(ContractModel):
     available: bool = Field(description="False for engines that are pluggable stubs (report failed, never fake segments)")
 
 
+class AuthUser(ContractModel):
+    """The signed-in account, as `GET /auth/me` and `POST /auth/login` return it."""
+
+    id: int
+    email: str
+
+
+class LoginResponse(ContractModel):
+    """`POST /auth/login`. The same token is also set as an HttpOnly cookie for the
+    browser; native clients send it back as `Authorization: Bearer <token>`."""
+
+    token: str
+    user: AuthUser
+
+
 class ModelContainerStatus(ContractModel):
     """One entry in `GET /models/status` — a model's real-time GPU-residency
     lifecycle state, platform-wide (shared across every evaluation, not

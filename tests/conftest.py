@@ -22,7 +22,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from apps.backend_api.dependencies import get_db
+from apps.backend_api.dependencies import get_current_user, get_db
 from apps.backend_api.main import app
 from packages.database.models import Base, User
 from packages.database.session import DEV_USER_EMAIL
@@ -93,12 +93,37 @@ def client(db_session_factory: sessionmaker[Session], fake_queue: Queue, monkeyp
         finally:
             session.close()
 
+    def override_get_current_user() -> User:
+        with db_session_factory() as session:
+            return session.query(User).filter_by(email=DEV_USER_EMAIL).one()
+
     app.dependency_overrides[get_db] = override_get_db
+    # Route tests act as the signed-in dev user; sign-in itself is tested
+    # against `anon_client`, which has no such override.
+    app.dependency_overrides[get_current_user] = override_get_current_user
     monkeypatch.setattr("apps.backend_api.routers.upload.queue", fake_queue)
     monkeypatch.setattr("apps.backend_api.routers.evaluations.queue", fake_queue)
     test_client = TestClient(app)
     try:
         yield test_client
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def anon_client(db_session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
+    """A TestClient on the isolated DB with REAL auth: no user until it signs in."""
+
+    def override_get_db() -> Iterator[Session]:
+        session = db_session_factory()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        yield TestClient(app)
     finally:
         app.dependency_overrides.clear()
 

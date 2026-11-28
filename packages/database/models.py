@@ -22,9 +22,25 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    # scrypt hash (see apps/backend_api/auth.py). Null means the account cannot
+    # sign in, which is what the seeded dev user is until a password is set.
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     audio_files: Mapped[list["AudioFile"]] = relationship(back_populates="owner")
+
+
+class AuthSession(Base):
+    """One signed-in device. Only the SHA-256 of the bearer token is stored, so a
+    leaked database row cannot be replayed as a login."""
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class AudioFile(Base):

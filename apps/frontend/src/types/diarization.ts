@@ -499,6 +499,18 @@ export interface ModelMetadata {
   available: boolean;
 }
 
+/** The signed-in account, as `GET /auth/me` and `POST /auth/login` return it. */
+export interface AuthUser {
+  id: number;
+  email: string;
+}
+
+/** `POST /auth/login`. The browser also receives the token as an HttpOnly cookie. */
+export interface LoginResponse {
+  token: string;
+  user: AuthUser;
+}
+
 /** One entry in `GET /models/status` — a model's real-time GPU-residency lifecycle
  * state, platform-wide (shared across every evaluation, not scoped to one upload).
  * Models with no container to manage (e.g. pyannote, which runs in-process) have no

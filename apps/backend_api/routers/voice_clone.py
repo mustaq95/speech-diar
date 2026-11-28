@@ -27,6 +27,7 @@ extraction can outlast the 60s `idle_in_transaction_session_timeout`.
 import io
 import logging
 import re
+import secrets
 from collections.abc import Generator
 from datetime import datetime, timezone
 from functools import partial
@@ -182,7 +183,9 @@ async def upload_reference(
     probe = await run_in_threadpool(probe_audio, payload)
     # Keyed by upload, not by voice: no row exists yet at this point. The
     # extract call that follows records which URL it was actually given.
-    key = f"voice-clone/uploads/{current_user.id}/{datetime.now(timezone.utc):%Y%m%d%H%M%S%f}"
+    # The random suffix is what protects the clip: the pod has no account, so
+    # `serve_reference` is public and an unguessable URL is the access control.
+    key = f"voice-clone/uploads/{current_user.id}/{datetime.now(timezone.utc):%Y%m%d%H%M%S%f}-{secrets.token_urlsafe(24)}"
     await run_in_threadpool(s3_client.put_stream, io.BytesIO(payload), key)
     return {
         "audioUrl": f"{base.rstrip('/')}/voice-clone/reference/{key.split('/', 2)[2]}",
@@ -193,19 +196,27 @@ async def upload_reference(
     }
 
 
+_REFERENCE_PATH = re.compile(r"\d+/\d{20}-[A-Za-z0-9_-]{32}")
+
+
 @router.get("/reference/{path:path}")
 def serve_reference(
     path: str,
     range_header: str | None = Header(default=None, alias="Range"),
-    current_user: User = Depends(get_current_user),
 ) -> StreamingResponse:
     """Serve an uploaded reference clip back, so the POD can download it.
 
     Deliberately Range-capable and streamed through the API, the same proxy
     pattern `stream_audio` uses: the browser never talks to MinIO directly, and
     neither does the pod.
+
+    No sign-in, because the pod has no account. The URL is the credential: it
+    carries the 24-byte random suffix `upload_reference` minted, and a path
+    without one (including any clip stored before the suffix existed) is a 404.
     """
-    key = f"voice-clone/uploads/{current_user.id}/{path}"
+    if not _REFERENCE_PATH.fullmatch(path):
+        raise HTTPException(status_code=404, detail="No such reference clip")
+    key = f"voice-clone/uploads/{path}"
     try:
         total = s3_client.head_object(key)
     except Exception as exc:  # noqa: BLE001 - a missing object is a 404, not a 500

@@ -101,6 +101,9 @@ _ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
     # host that has never seen it, but never ALTERs one that already exists.
     ("tts_results", "channels", "INTEGER"),
     ("tts_results", "bit_depth", "INTEGER"),
+    # Real sign-in. Null for every user that existed before it, which is correct:
+    # those accounts have no password until `create_user` sets one.
+    ("users", "password_hash", "VARCHAR(255)"),
 )
 
 

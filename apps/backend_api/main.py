@@ -3,7 +3,7 @@
 Run locally (from repo root):  uv run uvicorn apps.backend_api.main:app --reload --port 8010
 """
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from apps.background_worker.transcription import (
@@ -17,6 +17,8 @@ from apps.background_worker.transcription import (
     transport_for,
 )
 from apps.background_worker.tts import COMPARISON_TTS_IDS, TTS_DELIVERY, TTS_ENGINES
+from apps.backend_api import auth
+from apps.backend_api.dependencies import get_current_user
 from apps.backend_api.routers import (
     evaluations,
     models,
@@ -46,16 +48,24 @@ def _startup() -> None:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list,
+    # The session cookie rides on cross-origin calls from the Vite dev server.
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-app.include_router(upload.router)
-app.include_router(evaluations.router)
-app.include_router(models.router)
-app.include_router(recordings.router)
-app.include_router(transcript.router)
-app.include_router(tts.router)
+# Every router requires a signed-in user, WebSocket routes included. voice_clone
+# is the one exception at router level: its routes each take get_current_user
+# themselves, because `serve_reference` must stay reachable by the clone pod,
+# which has no account (it is protected by an unguessable URL instead).
+_signed_in = [Depends(get_current_user)]
+app.include_router(auth.router)
+app.include_router(upload.router, dependencies=_signed_in)
+app.include_router(evaluations.router, dependencies=_signed_in)
+app.include_router(models.router, dependencies=_signed_in)
+app.include_router(recordings.router, dependencies=_signed_in)
+app.include_router(transcript.router, dependencies=_signed_in)
+app.include_router(tts.router, dependencies=_signed_in)
 app.include_router(voice_clone.router)
 
 
