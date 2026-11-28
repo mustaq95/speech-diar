@@ -77,7 +77,7 @@ export function computePcmWavePeaks(buffer: ArrayBuffer, bars = 210): number[] {
  * straight from its PCM bytes (no AudioContext, no full Float32 decode). */
 export async function decodeWaveformPeaks(url: string, bars = 210): Promise<number[]> {
   // Low priority so this full-file download yields to any in-flight audio buffering.
-  const response = await fetch(url, { priority: "low" });
+  const response = await fetch(url, { priority: "low", credentials: "include" });
   if (!response.ok) throw new Error(`Could not fetch audio for waveform (status ${response.status})`);
   const arrayBuffer = await response.arrayBuffer();
   return computePcmWavePeaks(arrayBuffer, bars);

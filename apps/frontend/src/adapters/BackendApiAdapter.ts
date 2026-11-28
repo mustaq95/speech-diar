@@ -17,6 +17,7 @@ import type {
   TtsDelivery,
   TtsRun,
   UploadAck,
+  AuthUser,
 } from "../types/diarization";
 import { normalizeModelRun, type DiarizationAdapter } from "./DiarizationAdapter";
 
@@ -41,6 +42,42 @@ export const BackendApiAdapter: DiarizationAdapter<BackendEvaluationPayload> = {
     };
   },
 };
+
+/** Fired whenever the API answers 401, so the login gate can take over from
+ * wherever the session ran out, instead of each caller showing its own error. */
+export const AUTH_EXPIRED_EVENT = "speechdyn:auth-expired";
+
+/** `fetch` for this API: sends the session cookie (the API may sit on another
+ * port in dev) and announces a 401. Every API call goes through here. */
+export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(input, { credentials: "include", ...init });
+  if (response.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  return response;
+}
+
+/** The signed-in account, or null when there is no valid session. */
+export async function fetchCurrentUser(): Promise<AuthUser | null> {
+  const response = await fetch(`${API_BASE_URL}/auth/me`, { credentials: "include" });
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error(await errorDetail(response));
+  return response.json();
+}
+
+export async function signIn(email: string, password: string): Promise<AuthUser> {
+  const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response.ok) throw new Error(await errorDetail(response));
+  return (await response.json()).user;
+}
+
+export async function signOut(): Promise<void> {
+  await fetch(`${API_BASE_URL}/auth/logout`, { method: "POST", credentials: "include" });
+  window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+}
 
 async function errorDetail(response: Response): Promise<string> {
   const parsed = await response.json().catch(() => null);
@@ -183,14 +220,14 @@ export interface RuntimeConfig {
 }
 
 export async function fetchRuntimeConfig(): Promise<RuntimeConfig> {
-  const response = await fetch(`${API_BASE_URL}/config`);
+  const response = await apiFetch(`${API_BASE_URL}/config`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return response.json();
 }
 
 /** The honest model registry: real engines, real availability — no fabricated capability. */
 export async function fetchModelCatalog(): Promise<ModelMetadata[]> {
-  const response = await fetch(`${API_BASE_URL}/models`);
+  const response = await apiFetch(`${API_BASE_URL}/models`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return response.json();
 }
@@ -204,7 +241,7 @@ export async function fetchModelCatalog(): Promise<ModelMetadata[]> {
  * evaluation's job entirely.
  */
 export async function fetchModelStatus(): Promise<ModelContainerStatus[]> {
-  const response = await fetch(`${API_BASE_URL}/models/status`);
+  const response = await apiFetch(`${API_BASE_URL}/models/status`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return response.json();
 }
@@ -220,10 +257,12 @@ export function uploadAudio(file: File, modelIds: string[], onProgress?: (pct: n
     form.append("file", file);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE_URL}/upload?models=${encodeURIComponent(modelIds.join(","))}`);
+    xhr.withCredentials = true;
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && onProgress) onProgress((event.loaded / event.total) * 100);
     };
     xhr.onload = () => {
+      if (xhr.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(JSON.parse(xhr.responseText) as UploadAck);
         return;
@@ -249,7 +288,7 @@ export function uploadAudio(file: File, modelIds: string[], onProgress?: (pct: n
  * curl and overrides the backend's RECORDING_API_TOKEN.
  */
 export async function ingestRecording(url: string, token: string | undefined, modelIds: string[]): Promise<UploadAck> {
-  const response = await fetch(`${API_BASE_URL}/upload/blob`, {
+  const response = await apiFetch(`${API_BASE_URL}/upload/blob`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url, token, models: modelIds.join(",") }),
@@ -272,14 +311,14 @@ export function parseBlobInput(raw: string): { url: string; token?: string } {
 
 /** Poll target — the real, current state of one evaluation. */
 export async function fetchEvaluation(audioFileId: number): Promise<DiarizationEvaluation> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}`);
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return BackendApiAdapter.adapt(await response.json());
 }
 
 /** Persist the client-measured upload time once, right after the upload finishes. */
 export async function patchUploadTiming(audioFileId: number, uploadMs: number): Promise<DiarizationEvaluation> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}`, {
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ uploadMs }),
@@ -290,7 +329,7 @@ export async function patchUploadTiming(audioFileId: number, uploadMs: number): 
 
 /** Requeue one model against the audio already uploaded, leaving the other models' runs alone. */
 export async function retryModel(audioFileId: number, modelId: string): Promise<DiarizationEvaluation> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/models/${encodeURIComponent(modelId)}/retry`, {
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/models/${encodeURIComponent(modelId)}/retry`, {
     method: "POST",
   });
   if (!response.ok) throw new Error(await errorDetail(response));
@@ -301,7 +340,7 @@ export async function retryModel(audioFileId: number, modelId: string): Promise<
  * Idempotent: a 404 means it's already gone, which is success from the caller's
  * point of view (e.g. a stale localStorage card whose row was already removed). */
 export async function deleteEvaluation(audioFileId: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}`, { method: "DELETE" });
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}`, { method: "DELETE" });
   if (response.status === 404) return;
   if (!response.ok) throw new Error(await errorDetail(response));
 }
@@ -318,7 +357,7 @@ export async function deleteEvaluation(audioFileId: number): Promise<void> {
  * pollIntervalMs while models are in flight.
  */
 export async function fetchTranscripts(audioFileId: number): Promise<TranscriptRun[]> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/transcript`);
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/transcript`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return response.json();
 }
@@ -330,7 +369,7 @@ export async function fetchTranscripts(audioFileId: number): Promise<TranscriptR
  * re-running the same mode overwrites. Returns just the run it started.
  */
 export async function startTranscript(audioFileId: number, mode: TranscriptionMode): Promise<TranscriptRun> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/transcript`, {
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/transcript`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ mode }),
@@ -347,14 +386,14 @@ export async function startTranscript(audioFileId: number, mode: TranscriptionMo
  * the counts — N requests to render one page, showing whatever a particular browser
  * happened to remember rather than what exists. */
 export async function fetchRecordings(surface: RecordingSurface): Promise<RecordingSummary[]> {
-  const response = await fetch(`${API_BASE_URL}/recordings?surface=${surface}`);
+  const response = await apiFetch(`${API_BASE_URL}/recordings?surface=${surface}`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return (await response.json()) as RecordingSummary[];
 }
 
 /** Generate a script to read aloud, which becomes the scoring reference. */
 export async function generateScript(request: ScriptRequest): Promise<GeneratedScript> {
-  const response = await fetch(`${API_BASE_URL}/transcript/script`, {
+  const response = await apiFetch(`${API_BASE_URL}/transcript/script`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
@@ -393,7 +432,7 @@ export async function openLiveSession(
    * labelled. */
   modes?: Record<string, TranscriptSource>,
 ): Promise<LiveSessionAck> {
-  const response = await fetch(`${API_BASE_URL}/transcript/session`, {
+  const response = await apiFetch(`${API_BASE_URL}/transcript/session`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ asrIds, chunkIntervalSec, referenceText, modes }),
@@ -421,7 +460,7 @@ export async function sendLiveChunk(
   // the browser allows only ~6 connections per origin. Without cancellation
   // those requests hold every connection and the finalize POST that Stop
   // depends on queues behind them, so Stop appears to hang.
-  const response = await fetch(`${API_BASE_URL}/transcript/chunk`, {
+  const response = await apiFetch(`${API_BASE_URL}/transcript/chunk`, {
     method: "POST", body: form, signal,
   });
   if (!response.ok) throw new Error(await errorDetail(response));
@@ -457,7 +496,7 @@ export async function finalizeLiveSession(
   form.append("referenceSource", referenceSource);
   if (scriptParams) form.append("scriptParams", JSON.stringify(scriptParams));
   if (audioFileId != null) form.append("audioFileId", String(audioFileId));
-  const response = await fetch(`${API_BASE_URL}/transcript/session/${sessionId}/finalize`, {
+  const response = await apiFetch(`${API_BASE_URL}/transcript/session/${sessionId}/finalize`, {
     method: "POST",
     body: form,
   });
@@ -467,7 +506,7 @@ export async function finalizeLiveSession(
 
 /** The reference a recording is scored against, or null when it has none. */
 export async function fetchReference(audioFileId: number): Promise<TranscriptReference | null> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/reference`);
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/reference`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(await errorDetail(response));
   return (await response.json()) as TranscriptReference;
@@ -477,7 +516,7 @@ export async function fetchReference(audioFileId: number): Promise<TranscriptRef
  * `putReference` replaces the text on a row that already exists; this is the
  * one that brings the row into being, so a pasted script can be synthesized. */
 export async function createReference(text: string): Promise<TranscriptReference> {
-  const response = await fetch(`${API_BASE_URL}/transcript/reference`, {
+  const response = await apiFetch(`${API_BASE_URL}/transcript/reference`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
@@ -493,7 +532,7 @@ export async function putReference(
   text: string,
   source: "script" | "pasted" = "pasted",
 ): Promise<TranscriptReference> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/reference`, {
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/reference`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text, source }),
@@ -514,7 +553,7 @@ export async function startTranscripts(
    *  cut at what the panel labels it with. */
   chunkIntervalSec?: number,
 ): Promise<TranscriptRun[]> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/transcripts`, {
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/transcripts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ asrIds, feedModes, chunkIntervalSec }),
@@ -532,7 +571,7 @@ export function audioStreamUrl(audioFileId: number): string {
  * inception-tts's result down with it. A "failed" run still comes back as a
  * TtsRun (status "failed", error set), never a thrown error for that case. */
 export async function synthesizeTts(audioFileId: number, ttsId: string, voice?: string): Promise<TtsRun> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/tts/${encodeURIComponent(ttsId)}`, {
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/tts/${encodeURIComponent(ttsId)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ voice: voice ?? null }),
@@ -544,7 +583,7 @@ export async function synthesizeTts(audioFileId: number, ttsId: string, voice?: 
 /** Every TTS engine's synthesis of one recording's reference — at most one per
  * engine. Empty when no engine has synthesized it yet. */
 export async function fetchTtsRuns(audioFileId: number): Promise<TtsRun[]> {
-  const response = await fetch(`${API_BASE_URL}/evaluations/${audioFileId}/tts`);
+  const response = await apiFetch(`${API_BASE_URL}/evaluations/${audioFileId}/tts`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return (await response.json()) as TtsRun[];
 }
@@ -584,7 +623,7 @@ export function ttsAudioUrl(
  * dropped by a pod restart — the UI states that rather than implying live
  * state. */
 export async function fetchClonedVoices(): Promise<ClonedVoice[]> {
-  const response = await fetch(`${API_BASE_URL}/voice-clone`);
+  const response = await apiFetch(`${API_BASE_URL}/voice-clone`);
   if (!response.ok) throw new Error(await errorDetail(response));
   return (await response.json()) as ClonedVoice[];
 }
@@ -599,7 +638,7 @@ export async function extractVoiceTokens(
   promptText: string,
   dialect?: string,
 ): Promise<ClonedVoice> {
-  const response = await fetch(`${API_BASE_URL}/voice-clone/extract`, {
+  const response = await apiFetch(`${API_BASE_URL}/voice-clone/extract`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ audioUrl, promptText, dialect: dialect ?? null }),
@@ -614,7 +653,7 @@ export async function registerClonedVoice(
   speakerId: string,
   dialect?: string,
 ): Promise<ClonedVoice> {
-  const response = await fetch(`${API_BASE_URL}/voice-clone/${voiceId}/register`, {
+  const response = await apiFetch(`${API_BASE_URL}/voice-clone/${voiceId}/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ speakerId, dialect: dialect ?? null }),
@@ -627,7 +666,7 @@ export async function registerClonedVoice(
  * Nothing scores the result against the reference — no such measurement exists
  * here, so the artifact is A/B playback. */
 export async function previewClonedVoice(voiceId: number, text: string): Promise<ClonePreview> {
-  const response = await fetch(`${API_BASE_URL}/voice-clone/${voiceId}/preview`, {
+  const response = await apiFetch(`${API_BASE_URL}/voice-clone/${voiceId}/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
@@ -639,7 +678,7 @@ export async function previewClonedVoice(voiceId: number, text: string): Promise
 /** Forget a voice locally. The pod has no delete route, so a registered
  * speaker stays resident there until it restarts. */
 export async function deleteClonedVoice(voiceId: number): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/voice-clone/${voiceId}`, { method: "DELETE" });
+  const response = await apiFetch(`${API_BASE_URL}/voice-clone/${voiceId}`, { method: "DELETE" });
   if (!response.ok) throw new Error(await errorDetail(response));
 }
 
@@ -648,7 +687,7 @@ export async function deleteClonedVoice(voiceId: number): Promise<void> {
 export async function uploadCloneReference(file: File): Promise<{ audioUrl: string; audioSec?: number }> {
   const body = new FormData();
   body.append("file", file);
-  const response = await fetch(`${API_BASE_URL}/voice-clone/reference`, { method: "POST", body });
+  const response = await apiFetch(`${API_BASE_URL}/voice-clone/reference`, { method: "POST", body });
   if (!response.ok) throw new Error(await errorDetail(response));
   return (await response.json()) as { audioUrl: string; audioSec?: number };
 }

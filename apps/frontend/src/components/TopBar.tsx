@@ -1,6 +1,7 @@
 import type { Nav, StudioMode } from "../types";
 import { SPEAKER_COLORS, STUDIO_MODES } from "../data";
 import { Segmented } from "./controls";
+import { signOut } from "../adapters";
 
 interface TopBarProps {
   nav: Nav;
@@ -69,6 +70,9 @@ export function TopBar({ nav, onNav, onStudioMode, listSurface, transcriptTab }:
         </button>
         <button className={nav === "settings" ? "is-active" : ""} type="button" onClick={() => onNav("settings")}>
           Settings
+        </button>
+        <button type="button" onClick={() => void signOut()}>
+          Sign out
         </button>
       </nav>
     </header>

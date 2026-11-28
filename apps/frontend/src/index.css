@@ -291,11 +291,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .stored-head .mono { font-size: 11px; white-space: nowrap; }
 .stored-actions { display: flex; align-items: center; gap: 12px; }
 .stored-actions small { font-size: 11px; }
-@media (max-width: 720px) {
-  /* The brand subtitle already hides at this width; the switcher is the next
-     thing to give up horizontal room rather than squeezing the nav. */
-  .topbar-switcher { display: none; }
-}
 @media (max-width: 980px) {
   .transcript-grid { grid-template-columns: minmax(0, 1fr); }
   .recorder-bar { flex-wrap: wrap; }
@@ -598,8 +593,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ghost-btn:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
 .ghost-btn:disabled { opacity: .5; cursor: default; }
 @media (max-width: 980px) {
-  .topbar { align-items: stretch; height: auto; min-height: 54px; flex-direction: column; gap: 8px; padding: 12px 16px 0; }
+  .topbar { align-items: stretch; height: auto; min-height: 54px; flex: 0 0 auto; flex-direction: column; gap: 8px; padding: 12px 16px 0; }
   .top-nav { height: 42px; overflow-x: auto; }
+  /* Stacked in a column, the desktop `flex: 1 1 0` plus overflow collapses the nav to 0px. */
+  .topbar > .top-nav { flex: 0 0 auto; }
   .brand-sub, .brand-sep { display: none; }
   .empty-grid, .studio-layout, .processing-grid { grid-template-columns: 1fr; }
   .insights { min-height: 360px; }
@@ -732,3 +729,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .clone-grid { grid-template-columns: minmax(0, 1fr); }
   .clone-register-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Sign-in gate (components/AuthGate.tsx). */
+.auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg, #0b0e15); }
+.auth-card { width: min(380px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.auth-card h1 { margin: 0; font-size: 22px; font-weight: 650; }
+.auth-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.auth-card input { height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #0d111a; color: var(--text); font-size: 15px; }
+.auth-submit { height: 44px; border: 0; border-radius: 8px; background: var(--accent); color: #07101f; font-weight: 650; cursor: pointer; }
+.auth-submit:disabled { opacity: .6; cursor: progress; }
+.auth-error { margin: 0; color: #ff8f8f; font-size: 13px; line-height: 1.45; }

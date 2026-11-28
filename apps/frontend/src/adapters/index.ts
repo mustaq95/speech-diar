@@ -17,6 +17,10 @@ export type {
 export { DEMO_AUDIO_FILE_ID, normalizeModelRun } from "./DiarizationAdapter";
 export {
   API_BASE_URL,
+  AUTH_EXPIRED_EVENT,
+  fetchCurrentUser,
+  signIn,
+  signOut,
   BackendApiAdapter,
   audioStreamUrl,
   fetchRecordings,
